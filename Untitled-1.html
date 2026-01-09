@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAGI SYSTEM: CASPER</title>
+<style>
+    /* --- EVA STYLE CSS --- */
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700;900&display=swap');
+
+    :root {
+        --eva-orange: #ff9d00;
+        --eva-green: #00ff00;
+        --eva-red: #ff0000;
+        --eva-blue: #00ccff;
+        --bg-color: #000;
+        --hex-size: 140px;
+    }
+
+    body {
+        background-color: var(--bg-color);
+        color: var(--eva-orange);
+        font-family: 'Noto Serif JP', 'Matisse-EB', serif; /* エヴァ風フォント */
+        margin: 0; height: 100vh; overflow: hidden;
+        display: flex; flex-direction: column; align-items: center;
+        perspective: 1000px;
+    }
+
+    /* --- CRT & SCREEN EFFECTS --- */
+    .scan-line {
+        position: fixed; top: 0; left: 0; width: 100%; height: 6px;
+        background: rgba(255, 157, 0, 0.15);
+        animation: scan 4s linear infinite; pointer-events: none; z-index: 999;
+    }
+    .crt-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: radial-gradient(circle, rgba(0,0,0,0) 60%, rgba(0,0,0,0.6) 100%);
+        pointer-events: none; z-index: 998;
+    }
+    .bg-grid {
+        position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+        background-image: 
+            linear-gradient(rgba(255,157,0,0.1) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255,157,0,0.1) 1px, transparent 1px);
+        background-size: 40px 40px;
+        transform: perspective(600px) rotateX(60deg) translateY(-100px) translateZ(-200px);
+        opacity: 0.3; z-index: -1;
+    }
+
+    /* --- UI COMPONENTS --- */
+    .header {
+        margin-top: 20px; width: 90%; max-width: 800px;
+        border-bottom: 3px solid var(--eva-orange);
+        display: flex; justify-content: space-between; align-items: flex-end;
+        padding-bottom: 5px;
+    }
+    .title-logo { font-size: 32px; font-weight: 900; letter-spacing: 0.1em; transform: scaleY(1.2); }
+    .status-text { font-size: 12px; font-family: sans-serif; opacity: 0.8; }
+
+    /* API & Input */
+    .control-panel {
+        margin-top: 20px; width: 90%; max-width: 600px;
+        background: rgba(20, 10, 0, 0.8);
+        border: 1px solid var(--eva-orange); padding: 20px;
+        box-shadow: 0 0 15px rgba(255, 157, 0, 0.2);
+        z-index: 10; text-align: center;
+    }
+    
+    input[type="password"] {
+        background: #111; border: 1px solid #555; color: #888;
+        padding: 5px; width: 80%; margin-bottom: 10px; text-align: center;
+        font-family: sans-serif; font-size: 10px;
+    }
+
+    textarea {
+        width: 100%; background: transparent; border: none;
+        border-bottom: 1px dashed var(--eva-orange);
+        color: var(--eva-orange); font-size: 20px; font-weight: bold;
+        font-family: 'Noto Serif JP', serif;
+        outline: none; height: 40px; text-align: center; resize: none; margin-bottom: 15px;
+    }
+
+    .exec-btn {
+        background: var(--eva-orange); color: #000; border: none;
+        padding: 10px 50px; font-size: 18px; font-weight: 900;
+        clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%, 0 15px);
+        cursor: pointer; transition: 0.2s; letter-spacing: 2px;
+    }
+    .exec-btn:hover { background: #fff; box-shadow: 0 0 20px #fff; }
+    .exec-btn:disabled { background: #333; color: #555; cursor: not-allowed; }
+
+    /* --- MAGI HEXAGONS --- */
+    .magi-core {
+        position: relative; width: 320px; height: 300px; margin-top: 40px;
+        display: flex; justify-content: center; align-items: center;
+    }
+
+    .hex-unit {
+        position: absolute; width: var(--hex-size); height: calc(var(--hex-size) * 0.866);
+        background: rgba(10, 10, 10, 0.95);
+        clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+        display: flex; flex-direction: column; justify-content: center; align-items: center;
+        transition: all 0.5s; cursor: pointer; z-index: 5;
+    }
+    
+    /* Hex Border Trick */
+    .hex-unit::before {
+        content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+        background: var(--unit-color, #555);
+        clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+        z-index: -1; opacity: 0.6; transition: 0.5s;
+    }
+    
+    /* Inner Content */
+    .hex-unit::after {
+        content: ''; position: absolute; top: 3px; left: 3px; right: 3px; bottom: 3px;
+        background: #000;
+        clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+        z-index: -1;
+    }
+
+    .hex-label { font-size: 12px; letter-spacing: 1px; color: var(--unit-color, #888); }
+    .hex-name { font-size: 18px; font-weight: 900; color: #fff; text-shadow: 0 0 5px currentColor; margin: 2px 0;}
+    .hex-role { font-size: 10px; opacity: 0.7; font-family: sans-serif; }
+    .hex-vote { font-size: 24px; font-weight: 900; margin-top: 5px; color: #fff; display: none; }
+
+    /* Positioning */
+    .melchior { top: 0; left: 50%; transform: translateX(-50%); --unit-color: #555; }
+    .balthasar { bottom: 0; left: 0; --unit-color: #555; }
+    .casper { bottom: 0; right: 0; --unit-color: #555; }
+
+    /* States */
+    .thinking .hex-unit { animation: pulse 0.5s infinite alternate; }
+    .hex-unit:hover { transform: scale(1.05) translateX(var(--tx, 0)); filter: brightness(1.2); }
+
+    /* --- RESULT OVERLAY --- */
+    .final-verdict {
+        position: fixed; top: 55%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+        font-size: 64px; font-weight: 900; padding: 20px 80px;
+        border: 10px solid; background: #000; z-index: 100;
+        white-space: nowrap; display: none; opacity: 0;
+        transition: opacity 0.2s, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        box-shadow: 0 0 50px rgba(0,0,0,0.8);
+    }
+    .final-verdict.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+    /* --- REASON MODAL --- */
+    .reason-modal {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(0,0,0,0.85); z-index: 2000;
+        display: flex; justify-content: center; align-items: center;
+        opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    }
+    .reason-modal.show { opacity: 1; pointer-events: auto; }
+    .modal-box {
+        width: 80%; max-width: 500px; background: #000;
+        border: 2px solid #fff; padding: 30px;
+        box-shadow: 0 0 30px rgba(255, 157, 0, 0.3);
+        position: relative;
+    }
+    .modal-title { font-size: 28px; border-bottom: 2px solid; margin-bottom: 15px; font-weight: 900; }
+    .modal-body { font-size: 16px; line-height: 1.8; font-family: sans-serif; min-height: 80px; }
+    .close-btn { 
+        position: absolute; top: 10px; right: 10px;
+        background: var(--eva-orange); border: none; font-weight: bold; cursor: pointer; padding: 5px 10px;
+    }
+
+    /* Animations */
+    @keyframes scan { 0% { top: -10%; } 100% { top: 110%; } }
+    @keyframes pulse { from { opacity: 0.6; } to { opacity: 1; } }
+
+</style>
+</head>
+<body>
+
+    <div class="scan-line"></div>
+    <div class="crt-overlay"></div>
+    <div class="bg-grid"></div>
+
+    <div class="header">
+        <div class="title-logo">MAGI SYSTEM</div>
+        <div class="status-text">SUPER COMPUTER SYSTEM<br>MODEL: 7th GEN / NERV</div>
+    </div>
+
+    <div class="control-panel">
+        <input type="password" id="api-key" placeholder="OpenAI API Key (sk-...)">
+        <textarea id="question" placeholder="提訴案件を入力してください"></textarea>
+        <button id="btn-start" class="exec-btn" onclick="runMagi()">審議開始</button>
+    </div>
+
+    <div class="magi-core" id="magi-core">
+        <div class="hex-unit melchior" style="--tx: -50%" onclick="showReason('melchior')">
+            <div class="hex-label">MAGI - 01</div>
+            <div class="hex-name">MELCHIOR</div>
+            <div class="hex-role">SCIENTIST</div>
+            <div class="hex-vote" id="st-melchior">?</div>
+        </div>
+        <div class="hex-unit balthasar" onclick="showReason('balthasar')">
+            <div class="hex-label">MAGI - 02</div>
+            <div class="hex-name">BALTHASAR</div>
+            <div class="hex-role">MOTHER</div>
+            <div class="hex-vote" id="st-balthasar">?</div>
+        </div>
+        <div class="hex-unit casper" onclick="showReason('casper')">
+            <div class="hex-label">MAGI - 03</div>
+            <div class="hex-name">CASPER</div>
+            <div class="hex-role">WOMAN</div>
+            <div class="hex-vote" id="st-casper">?</div>
+        </div>
+    </div>
+
+    <div id="final-result" class="final-verdict"></div>
+
+    <div id="modal" class="reason-modal">
+        <div class="modal-box" id="modal-box">
+            <button class="close-btn" onclick="closeModal()">X</button>
+            <div class="modal-title" id="m-title">TITLE</div>
+            <div class="modal-body" id="m-body">Loading...</div>
+        </div>
+    </div>
+
+<script>
+    // データ保持用
+    let magiResult = null;
+
+    async function runMagi() {
+        const apiKey = document.getElementById('api-key').value.trim();
+        const question = document.getElementById('question').value.trim();
+
+        if(!apiKey) { alert("APIキーを入力してください"); return; }
+        if(!question) { alert("案件を入力してください"); return; }
+
+        // UI Reset
+        const finalBox = document.getElementById('final-result');
+        finalBox.classList.remove('show'); finalBox.style.display = 'none';
+        
+        document.getElementById('btn-start').disabled = true;
+        document.getElementById('btn-start').innerText = "審議中...";
+        document.getElementById('magi-core').classList.add('thinking');
+
+        // Reset Colors
+        ['melchior', 'balthasar', 'casper'].forEach(id => {
+            const el = document.querySelector(`.${id}`);
+            el.style.setProperty('--unit-color', '#555');
+            document.getElementById(`st-${id}`).style.display = 'none';
+        });
+
+        // Prompt
+        const systemPrompt = `
+        あなたはエヴァンゲリオンのスーパーコンピュータMAGIです。
+        ユーザーの悩みに対し、以下の3つの人格として「承認(approve)」か「否定(deny)」かを判断し、理由を述べてください。
+
+        1. MELCHIOR (科学者): 冷徹、論理
